@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101714">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>ARTA MQTT Control</title>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #101714;
+  color: #eef5f0;
+  font-family: Arial, sans-serif;
+  padding: 20px;
+}
+main {
+  max-width: 440px;
+  margin: 20px auto;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+h1 { color: #4ade80; font-size: 25px; }
+small { color: #91a49a; }
+.card {
+  background: #1b2621;
+  border: 1px solid #304238;
+  border-radius: 18px;
+  padding: 20px;
+  margin: 16px 0;
+}
+.status {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid #304238;
+}
+.offline { color: #f87171; }
+.online { color: #4ade80; }
+.waiting { color: #fbbf24; }
+.feedback { text-align: center; }
+#value {
+  font-size: 52px;
+  font-weight: bold;
+  margin: 20px 0;
+}
+.buttons {
+  display: flex;
+  gap: 12px;
+}
+button {
+  border: 0;
+  border-radius: 14px;
+  padding: 20px;
+  color: white;
+  font-size: 20px;
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:active { transform: scale(.97); }
+button:disabled { opacity: .35; cursor: default; }
+.on { background: #16803d; flex: 1; }
+.off { background: #b91c1c; flex: 1; }
+#ack {
+  text-align: center;
+  color: #91a49a;
+  font-size: 13px;
+  min-height: 35px;
+  overflow-wrap: anywhere;
+}
+input {
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #405247;
+  background: #101714;
+  color: white;
+  margin: 10px 0;
+}
+.save {
+  width: 100%;
+  background: #304238;
+  font-size: 14px;
+  padding: 12px;
+}
+footer {
+  text-align: center;
+  color: #71877a;
+  font-size: 12px;
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<header>
+  <h1>ARTA CONTROL</h1>
+  <small>V1.0</small>
+</header>
+
+<div class="card">
+  <div class="status">
+    <span>MQTT Broker</span>
+    <b id="broker" class="offline">OFFLINE</b>
+  </div>
+  <div class="status">
+    <span>ESP32-S3</span>
+    <b id="esp" class="waiting">WAITING</b>
+  </div>
+  <div class="status">
+    <span>Siemens S7-200</span>
+    <b id="plc" class="waiting">UNKNOWN</b>
+  </div>
+</div>
+
+<div class="card feedback">
+  <small>PLC MEMORY - V1022.1</small>
+  <div id="value">--</div>
+  <small id="feedback">Waiting for PLC feedback</small>
+</div>
+
+<div class="buttons">
+  <button id="on" class="on" disabled
+    onclick="sendCommand('1')">ON</button>
+  <button id="off" class="off" disabled
+    onclick="sendCommand('0')">OFF</button>
+</div>
+
+<p id="ack">Waiting for connection...</p>
+
+<div class="card">
+  <details id="settings">
+    <summary>Connection Settings</summary>
+    <input id="topic" placeholder="MQTT topic prefix">
+    <button class="save" onclick="saveSettings()">
+      SAVE & CONNECT
+    </button>
+  </details>
+</div>
+
+<footer>
+  ARTA PLC | Industrial IoT Laboratory
+</footer>
+
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+let client = null;
+let prefix = localStorage.getItem("arta_topic") || "";
+let lastESP = 0;
+let lastPLC = 0;
+let ready = false;
+let pending = null;
+let timer = null;
+
+$("topic").value = prefix;
+
+function status(id, text, color) {
+  $(id).textContent = text;
+  $(id).className = color;
+}
+
+function updateButtons() {
+  const enabled = ready &&
+    client && client.connected &&
+    pending === null;
+
+  $("on").disabled = !enabled;
+  $("off").disabled = !enabled;
+}
+
+function clearPending() {
+  clearTimeout(timer);
+  pending = null;
+  updateButtons();
+}
+
+function resetFeedback() {
+  lastESP = 0;
+  lastPLC = 0;
+  status("esp", "WAITING", "waiting");
+  status("plc", "UNKNOWN", "waiting");
+  $("value").textContent = "--";
+  $("value").style.color = "#eef5f0";
+  $("feedback").textContent = "Waiting for live feedback";
+}
+
+function connect() {
+  if (!prefix) {
+    $("settings").open = true;
+    $("ack").textContent = "Enter topic prefix once.";
+    return;
+  }
+
+  if (typeof mqtt === "undefined") {
+    $("ack").textContent = "MQTT library failed to load.";
+    return;
+  }
+
+  ready = false;
+  clearPending();
+
+  if (client) {
+    client.removeAllListeners();
+    client.end(true);
+  }
+
+  resetFeedback();
+  status("broker", "CONNECTING", "waiting");
+
+  client = mqtt.connect(
+    "wss://broker.hivemq.com:8884/mqtt",
+    {
+      clientId: "arta-web-" +
+        Math.random().toString(16).slice(2),
+      clean: true,
+      reconnectPeriod: 3000,
+      connectTimeout: 10000,
+      keepalive: 20,
+      queueQoSZero: false
+    }
+  );
+
+  client.on("connect", () => {
+    status("broker", "ONLINE", "online");
+
+    client.subscribe(prefix + "/#", {qos: 0}, err => {
+      ready = !err;
+      $("ack").textContent = err ?
+        "Subscription failed" : "Connected. Ready.";
+      updateButtons();
+    });
+  });
+
+  client.on("message", (topic, payload, packet) => {
+    const msg = payload.toString().trim();
+
+    if (packet.retain) return;
+
+    if (topic === prefix + "/ping") {
+      lastESP = Date.now();
+      status("esp", "ONLINE", "online");
+    }
+
+    if (topic === prefix + "/state") {
+      lastESP = Date.now();
+      status("esp", "ONLINE", "online");
+
+      if (msg === "0" || msg === "1") {
+        lastPLC = Date.now();
+        status("plc", "ONLINE", "online");
+
+        $("value").textContent =
+          msg === "1" ? "1 - ON" : "0 - OFF";
+
+        $("value").style.color =
+          msg === "1" ? "#4ade80" : "#f87171";
+
+        $("feedback").textContent = "Live PLC feedback";
+      } else {
+        lastPLC = 0;
+        status("plc", "UNKNOWN", "waiting");
+        $("value").textContent = "--";
+        $("feedback").textContent = "PLC state unavailable";
+      }
+    }
+
+    if (topic === prefix + "/ack") {
+      lastESP = Date.now();
+      status("esp", "ONLINE", "online");
+      $("ack").textContent = msg;
+
+      if (pending !== null &&
+          msg === "VERIFIED V1022.1=" + pending) {
+        lastPLC = Date.now();
+        status("plc", "ONLINE", "online");
+        $("value").textContent =
+          pending === "1" ? "1 - ON" : "0 - OFF";
+        $("value").style.color =
+          pending === "1" ? "#4ade80" : "#f87171";
+        $("feedback").textContent = "Verified PLC readback";
+        clearPending();
+      }
+    }
+  });
+
+  client.on("close", () => {
+    ready = false;
+    clearPending();
+    resetFeedback();
+    status("broker", "OFFLINE", "offline");
+    $("ack").textContent = "Reconnecting automatically...";
+  });
+
+  client.on("error", () => {
+    $("ack").textContent = "MQTT connection error";
+  });
+}
+
+function sendCommand(value) {
+  if (!ready || !client ||
+      !client.connected || pending !== null) return;
+
+  pending = value;
+  updateButtons();
+
+  $("ack").textContent = "Waiting for PLC verification...";
+
+  timer = setTimeout(() => {
+    clearPending();
+    $("ack").textContent = "No verification received.";
+  }, 6000);
+
+  client.publish(
+    prefix + "/command",
+    value,
+    {qos: 0, retain: false},
+    err => {
+      if (err) {
+        clearPending();
+        $("ack").textContent = "Command failed";
+      }
+    }
+  );
+}
+
+function saveSettings() {
+  const p = $("topic").value.trim().replace(/\/+$/, "");
+
+  if (!p || /[+#\u0000]/.test(p)) {
+    $("ack").textContent = "Invalid topic prefix";
+    return;
+  }
+
+  prefix = p;
+  localStorage.setItem("arta_topic", prefix);
+  $("settings").open = false;
+  connect();
+}
+
+setInterval(() => {
+  if (lastESP && Date.now() - lastESP > 30000) {
+    status("esp", "STALE", "waiting");
+  }
+  if (lastPLC && Date.now() - lastPLC > 30000) {
+    status("plc", "STALE", "waiting");
+    $("value").textContent = "--";
+    $("feedback").textContent = "Feedback expired";
+  }
+}, 1000);
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && client &&
+      !client.connected && !client.reconnecting) {
+    client.reconnect();
+  }
+});
+
+connect();
+</script>
+
+</body>
+</html>
