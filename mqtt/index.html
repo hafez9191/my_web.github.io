@@ -1,374 +1,108 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="fa" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101714">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<title>ARTA MQTT Control</title>
-
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111a24">
+<title>ArtaPLC | S7-200 Control</title>
 <style>
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: #101714;
-  color: #eef5f0;
-  font-family: Arial, sans-serif;
-  padding: 20px;
-}
-main {
-  max-width: 440px;
-  margin: 20px auto;
-}
-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-h1 { color: #4ade80; font-size: 25px; }
-small { color: #91a49a; }
-.card {
-  background: #1b2621;
-  border: 1px solid #304238;
-  border-radius: 18px;
-  padding: 20px;
-  margin: 16px 0;
-}
-.status {
-  display: flex;
-  justify-content: space-between;
-  padding: 12px 0;
-  border-bottom: 1px solid #304238;
-}
-.offline { color: #f87171; }
-.online { color: #4ade80; }
-.waiting { color: #fbbf24; }
-.feedback { text-align: center; }
-#value {
-  font-size: 52px;
-  font-weight: bold;
-  margin: 20px 0;
-}
-.buttons {
-  display: flex;
-  gap: 12px;
-}
-button {
-  border: 0;
-  border-radius: 14px;
-  padding: 20px;
-  color: white;
-  font-size: 20px;
-  font-weight: bold;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-button:active { transform: scale(.97); }
-button:disabled { opacity: .35; cursor: default; }
-.on { background: #16803d; flex: 1; }
-.off { background: #b91c1c; flex: 1; }
-#ack {
-  text-align: center;
-  color: #91a49a;
-  font-size: 13px;
-  min-height: 35px;
-  overflow-wrap: anywhere;
-}
-input {
-  width: 100%;
-  padding: 12px;
-  border-radius: 8px;
-  border: 1px solid #405247;
-  background: #101714;
-  color: white;
-  margin: 10px 0;
-}
-.save {
-  width: 100%;
-  background: #304238;
-  font-size: 14px;
-  padding: 12px;
-}
-footer {
-  text-align: center;
-  color: #71877a;
-  font-size: 12px;
-}
+:root{color-scheme:dark;--bg:#0e151d;--card:#17232e;--line:#2b3d4c;--text:#e9f1f8;--muted:#a0b0bd;--green:#4ade80;--red:#f87171;--amber:#fbbf24;--cyan:#4ac8e8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px Tahoma,Arial,sans-serif}
+main{width:min(100%,920px);margin:auto;padding:17px 14px 28px}.head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px}
+.brand{font:bold 23px Arial,sans-serif;letter-spacing:1px;direction:ltr}.brand b{color:var(--cyan)}.sub{font-size:11px;color:var(--muted);margin-top:5px}
+.status{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.pill{border:1px solid var(--line);border-radius:20px;padding:7px 10px;color:var(--muted);font-size:11px;white-space:nowrap}.pill.ok{color:var(--green);border-color:#27634b}.pill.bad{color:var(--red);border-color:#713b43}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative;min-width:0}.address{position:absolute;top:11px;left:11px;direction:ltr;font:11px monospace;color:#88a2b3;background:#101b25;padding:4px 5px;border-radius:4px}.label{font-size:14px;color:var(--muted);margin-bottom:13px}.temp{font:bold clamp(36px,8vw,52px) Arial,sans-serif;direction:ltr;text-align:center;letter-spacing:-2px;color:var(--cyan)}.temp span{font-size:20px;letter-spacing:0;color:var(--muted)}.inputrow{display:flex;gap:7px;margin-top:8px;direction:ltr}.inputrow input{width:0;flex:1;background:#0e1720;border:1px solid var(--line);border-radius:8px;padding:8px;color:white;font:18px Arial;text-align:center}.inputrow button{padding:10px 12px}.btn{border:1px solid #3c5264;background:#233542;color:white;border-radius:9px;min-height:44px;font:bold 14px Arial,Tahoma;cursor:pointer;touch-action:manipulation}.btn:active{transform:scale(.97)}.btn:disabled{opacity:.42;cursor:not-allowed;transform:none}.primary{background:#166a84;border-color:#2289a7}.relay-title{font-size:18px;font-weight:bold;margin:0 0 17px}.relayinfo{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:12px;color:var(--muted);font-size:12px}.lamp{display:inline-block;width:11px;height:11px;background:#627584;border-radius:50%;margin-left:7px;vertical-align:middle}.lamp.on{background:var(--green);box-shadow:0 0 12px #4ade8088}.lamp.unknown{background:#a0a9b5}.controls{display:grid;grid-template-columns:1fr 1fr;gap:7px;direction:ltr}.controls .on{background:#243643}.controls .on.active{background:#17643e;border-color:var(--green);color:#e8ffef;box-shadow:0 0 10px #4ade8022}.controls .off.active{background:#3a4651;border-color:#9bb0c0}.controls .pending{border-color:var(--amber);color:var(--amber)}.helper{font-size:10px;color:var(--muted);margin-top:9px;text-align:center;direction:ltr}.aux{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding:14px 16px}.aux .address{position:static}.auxState{font-weight:bold;font-size:13px}.trend{margin-top:10px;padding:13px}.trendtop{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.trendtitle{font-weight:bold;font-size:16px}.ranges{display:flex;gap:5px;direction:ltr}.ranges button{font-size:11px;padding:7px 9px;min-height:34px}.ranges button.active{border-color:var(--cyan);color:var(--cyan);background:#173340}.stats{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin:9px 0;color:var(--muted);font-size:11px}.stats b{font-size:13px;color:var(--text);direction:ltr;display:inline-block}.chart{position:relative;height:220px;direction:ltr}.chart canvas{width:100%;height:100%;display:block}.note{font-size:11px;line-height:1.55;color:var(--muted);margin:7px 1px 0}.msg{min-height:18px;font-size:12px;color:var(--muted);margin:10px 3px;text-align:center}.msg.error{color:var(--red)}.msg.ok{color:var(--green)}.foot{font-size:11px;color:var(--muted);text-align:center;line-height:1.7;margin-top:12px}.small{font-size:10px}
+@media(min-width:650px){main{padding:28px}.card{padding:20px}.chart{height:260px}}
+@media(max-width:350px){.grid{gap:7px}.card{padding:12px}.address{font-size:9px;left:7px;top:7px}.label{font-size:12px}.status{gap:4px}.pill{padding:6px;font-size:10px}}
 </style>
 </head>
-
-<body>
-<main>
-
-<header>
-  <h1>ARTA CONTROL</h1>
-  <small>V1.0</small>
-</header>
-
-<div class="card">
-  <div class="status">
-    <span>MQTT Broker</span>
-    <b id="broker" class="offline">OFFLINE</b>
-  </div>
-  <div class="status">
-    <span>ESP32-S3</span>
-    <b id="esp" class="waiting">WAITING</b>
-  </div>
-  <div class="status">
-    <span>Siemens S7-200</span>
-    <b id="plc" class="waiting">UNKNOWN</b>
-  </div>
-</div>
-
-<div class="card feedback">
-  <small>PLC MEMORY - V1022.1</small>
-  <div id="value">--</div>
-  <small id="feedback">Waiting for PLC feedback</small>
-</div>
-
-<div class="buttons">
-  <button id="on" class="on" disabled
-    onclick="sendCommand('1')">ON</button>
-  <button id="off" class="off" disabled
-    onclick="sendCommand('0')">OFF</button>
-</div>
-
-<p id="ack">Waiting for connection...</p>
-
-<div class="card">
-  <details id="settings">
-    <summary>Connection Settings</summary>
-    <input id="topic" placeholder="MQTT topic prefix">
-    <button class="save" onclick="saveSettings()">
-      SAVE & CONNECT
-    </button>
-  </details>
-</div>
-
-<footer>
-  ARTA PLC | Industrial IoT Laboratory
-</footer>
-
+<body><main>
+<header class="head"><div><div class="brand"><b>ARTA</b>PLC</div><div class="sub">ESP32-S3 · SIEMENS S7-200</div></div><div class="status"><span class="pill" id="link">ارتباط: ...</span><span class="pill" id="plc">PLC: ...</span></div></header>
+<section class="grid">
+<article class="card"><span class="address">VW1000</span><div class="label">دمای کنونی</div><div class="temp" id="pv">— <span>°C</span></div></article>
+<article class="card"><span class="address">VW1002</span><div class="label">دمای تنظیم‌شده</div><div class="temp" id="sp">— <span>°C</span></div><div class="inputrow"><input id="spInput" type="number" step="0.1" min="-3276.8" max="3276.7" placeholder="°C" aria-label="دمای تنظیم‌شده"><button class="btn primary" id="spSet" disabled>ثبت</button></div></article>
+<article class="card"><span class="address">Q0.0</span><div class="relay-title">رله ۱</div><div class="relayinfo"><span><i class="lamp unknown" id="q1Lamp"></i><span id="q1Text">نامشخص</span></span></div><div class="controls"><button class="btn on" id="r1on" disabled>ON</button><button class="btn off" id="r1off" disabled>OFF</button></div><div class="helper">V1022.0</div></article>
+<article class="card"><span class="address">Q0.1</span><div class="relay-title">رله ۲</div><div class="relayinfo"><span><i class="lamp unknown" id="q2Lamp"></i><span id="q2Text">نامشخص</span></span></div><div class="controls"><button class="btn on" id="r2on" disabled>ON</button><button class="btn off" id="r2off" disabled>OFF</button></div><div class="helper">V1022.1</div></article>
+</section>
+<div class="card aux"><div>فیدبک خروجی سوم</div><div class="auxState"><i class="lamp unknown" id="q4Lamp"></i><span id="q4Text">نامشخص</span></div><span class="address">Q0.4</span></div>
+<div class="msg" id="msg"></div>
+<section class="card trend"><div class="trendtop"><span class="trendtitle">تاریخچه دما</span><div class="ranges"><button class="btn active" data-hours="24">24h</button><button class="btn" data-hours="72">3d</button><button class="btn" data-hours="168">7d</button></div></div>
+<div class="stats"><span>کمینه <b id="min">—</b></span><span>بیشینه <b id="max">—</b></span><span>آخرین نمونه <b id="last">—</b></span></div>
+<div class="chart"><canvas id="chart" role="img" aria-label="نمودار تاریخچه دما"></canvas></div>
+<div class="note" id="historyStatus">ثبت خودکار هر ۴ دقیقه روی ESP32؛ حتی در نبود صفحهٔ باز.</div>
+</section>
+<footer class="foot">فیدبک سبز = مقدار واقعی بیت خروجی در PLC، نه تأیید مکانیکی رله.<br><span id="modeText"></span></footer>
 </main>
-
+<script src="https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js"></script>
 <script>
-const $ = id => document.getElementById(id);
-
-let client = null;
-let prefix = localStorage.getItem("arta_topic") || "";
-let lastESP = 0;
-let lastPLC = 0;
-let ready = false;
-let pending = null;
-let timer = null;
-
-$("topic").value = prefix;
-
-function status(id, text, color) {
-  $(id).textContent = text;
-  $(id).className = color;
+const base='arta/lab/8e7c2d94/v2';let client, reqID='', pendingAckID='';
+function newID(){return Math.random().toString(36).slice(2,12)}
+function sendCommand(cmd){if(!client?.connected){acceptAck('ERROR: MQTT OFFLINE');return}pendingAckID=newID();client.publish(base+'/command',pendingAckID+'|'+state.session+'|'+cmd,{qos:0,retain:false})}
+function loadHistory(){if(!client?.connected){historyFail();return}historyStart();reqID=newID();client.publish(base+'/history/request',reqID+'|'+range,{qos:0,retain:false})}
+function startTransport(){
+ $('modeText').textContent='اینترنت / MQTT آزمایشی • بروکر عمومی؛ فقط تست';
+ if(!window.mqtt){message('کتابخانه MQTT بارگیری نشد','error');return}
+ client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt',{clientId:'arta-web-'+newID(),clean:true,reconnectPeriod:3000,connectTimeout:10000});
+ client.on('connect',()=>{transportUp=true;refresh();client.subscribe([base+'/state',base+'/ack',base+'/history/response'],{qos:0},e=>{if(!e)loadHistory();else historyFail()})});
+ for(const event of ['offline','close','error'])client.on(event,()=>{transportUp=false;refresh();if(historyRequestPending)historyFail()});
+ client.on('message',(topic,p)=>{let text=p.toString();
+  if(topic===base+'/state'){try{acceptState(JSON.parse(text))}catch(e){}return}
+  if(topic===base+'/ack'){const split=text.indexOf('|');if(split>=0&&text.slice(0,split)===pendingAckID){acceptAck(text.slice(split+1));pendingAckID=''}return}
+  if(topic===base+'/history/response'&&text.startsWith(reqID+'|')){let body=text.slice(reqID.length+1);if(body==='END'){historyFinish();reqID=''}else if(body==='ERR'){historyFail();reqID=''}else parseRows(body)}
+ });
 }
-
-function updateButtons() {
-  const enabled = ready &&
-    client && client.connected &&
-    pending === null;
-
-  $("on").disabled = !enabled;
-  $("off").disabled = !enabled;
-}
-
-function clearPending() {
-  clearTimeout(timer);
-  pending = null;
-  updateButtons();
-}
-
-function resetFeedback() {
-  lastESP = 0;
-  lastPLC = 0;
-  status("esp", "WAITING", "waiting");
-  status("plc", "UNKNOWN", "waiting");
-  $("value").textContent = "--";
-  $("value").style.color = "#eef5f0";
-  $("feedback").textContent = "Waiting for live feedback";
-}
-
-function connect() {
-  if (!prefix) {
-    $("settings").open = true;
-    $("ack").textContent = "Enter topic prefix once.";
-    return;
-  }
-
-  if (typeof mqtt === "undefined") {
-    $("ack").textContent = "MQTT library failed to load.";
-    return;
-  }
-
-  ready = false;
-  clearPending();
-
-  if (client) {
-    client.removeAllListeners();
-    client.end(true);
-  }
-
-  resetFeedback();
-  status("broker", "CONNECTING", "waiting");
-
-  client = mqtt.connect(
-    "wss://broker.hivemq.com:8884/mqtt",
-    {
-      clientId: "arta-web-" +
-        Math.random().toString(16).slice(2),
-      clean: true,
-      reconnectPeriod: 3000,
-      connectTimeout: 10000,
-      keepalive: 20,
-      queueQoSZero: false
-    }
-  );
-
-  client.on("connect", () => {
-    status("broker", "ONLINE", "online");
-
-    client.subscribe(prefix + "/#", {qos: 0}, err => {
-      ready = !err;
-      $("ack").textContent = err ?
-        "Subscription failed" : "Connected. Ready.";
-      updateButtons();
-    });
-  });
-
-  client.on("message", (topic, payload, packet) => {
-    const msg = payload.toString().trim();
-
-    if (packet.retain) return;
-
-    if (topic === prefix + "/ping") {
-      lastESP = Date.now();
-      status("esp", "ONLINE", "online");
-    }
-
-    if (topic === prefix + "/state") {
-      lastESP = Date.now();
-      status("esp", "ONLINE", "online");
-
-      if (msg === "0" || msg === "1") {
-        lastPLC = Date.now();
-        status("plc", "ONLINE", "online");
-
-        $("value").textContent =
-          msg === "1" ? "1 - ON" : "0 - OFF";
-
-        $("value").style.color =
-          msg === "1" ? "#4ade80" : "#f87171";
-
-        $("feedback").textContent = "Live PLC feedback";
-      } else {
-        lastPLC = 0;
-        status("plc", "UNKNOWN", "waiting");
-        $("value").textContent = "--";
-        $("feedback").textContent = "PLC state unavailable";
-      }
-    }
-
-    if (topic === prefix + "/ack") {
-      lastESP = Date.now();
-      status("esp", "ONLINE", "online");
-      $("ack").textContent = msg;
-
-      if (pending !== null &&
-          msg === "VERIFIED V1022.1=" + pending) {
-        lastPLC = Date.now();
-        status("plc", "ONLINE", "online");
-        $("value").textContent =
-          pending === "1" ? "1 - ON" : "0 - OFF";
-        $("value").style.color =
-          pending === "1" ? "#4ade80" : "#f87171";
-        $("feedback").textContent = "Verified PLC readback";
-        clearPending();
-      }
-    }
-  });
-
-  client.on("close", () => {
-    ready = false;
-    clearPending();
-    resetFeedback();
-    status("broker", "OFFLINE", "offline");
-    $("ack").textContent = "Reconnecting automatically...";
-  });
-
-  client.on("error", () => {
-    $("ack").textContent = "MQTT connection error";
-  });
-}
-
-function sendCommand(value) {
-  if (!ready || !client ||
-      !client.connected || pending !== null) return;
-
-  pending = value;
-  updateButtons();
-
-  $("ack").textContent = "Waiting for PLC verification...";
-
-  timer = setTimeout(() => {
-    clearPending();
-    $("ack").textContent = "No verification received.";
-  }, 6000);
-
-  client.publish(
-    prefix + "/command",
-    value,
-    {qos: 0, retain: false},
-    err => {
-      if (err) {
-        clearPending();
-        $("ack").textContent = "Command failed";
-      }
-    }
-  );
-}
-
-function saveSettings() {
-  const p = $("topic").value.trim().replace(/\/+$/, "");
-
-  if (!p || /[+#\u0000]/.test(p)) {
-    $("ack").textContent = "Invalid topic prefix";
-    return;
-  }
-
-  prefix = p;
-  localStorage.setItem("arta_topic", prefix);
-  $("settings").open = false;
-  connect();
-}
-
-setInterval(() => {
-  if (lastESP && Date.now() - lastESP > 30000) {
-    status("esp", "STALE", "waiting");
-  }
-  if (lastPLC && Date.now() - lastPLC > 30000) {
-    status("plc", "STALE", "waiting");
-    $("value").textContent = "--";
-    $("feedback").textContent = "Feedback expired";
-  }
-}, 1000);
-
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && client &&
-      !client.connected && !client.reconnecting) {
-    client.reconnect();
-  }
-});
-
-connect();
 </script>
 
-</body>
-</html>
+<script>
+const $=id=>document.getElementById(id);
+let state=null, transportUp=false, stateAt=0, busy=false, history=[], range=24, historyTimer=null, lastLogged=null, historyRequestPending=false, historyRequestAt=0;
+function message(s, cls=''){ $('msg').textContent=s; $('msg').className='msg '+cls; }
+function formatTemp(v){return Number.isFinite(v)?(v/10).toFixed(1):'—'}
+function setTemp(id,v){$(id).innerHTML=formatTemp(v)+' <span>°C</span>'}
+function setPill(id, text, cls){$(id).textContent=text;$(id).className='pill '+cls}
+function showFeedback(n,v){
+ const known=v===0||v===1, on=v===1;
+ $('q'+n+'Lamp').className='lamp '+(!known?'unknown':on?'on':'');
+ $('q'+n+'Text').textContent=!known?'نامشخص':on?'روشن':'خاموش';
+ if(n!==4){$('r'+n+'on').classList.toggle('active',on);$('r'+n+'off').classList.toggle('active',known&&!on)}
+}
+function refresh(){
+ const fresh=transportUp&&state&&Date.now()-stateAt<8500;
+ const connected=!!(fresh&&state.vok===1), qok=!!(fresh&&state.qok===1);
+ setPill('link',transportUp?'ارتباط برقرار':'ارتباط قطع',transportUp?'ok':'bad');
+ setPill('plc',connected?(qok?'PLC آنلاین':'Q نامشخص'):'PLC آفلاین',connected&&qok?'ok':'bad');
+ setTemp('pv',connected?state.pv:null);setTemp('sp',connected?state.sp:null);
+ showFeedback(1,qok?state.q1:null);showFeedback(2,qok?state.q2:null);showFeedback(4,qok?state.q4:null);
+ ['r1on','r1off','r2on','r2off','spSet'].forEach(id=>$(id).disabled=busy||!connected);
+}
+function acceptState(s){
+ if(!s||typeof s.vok!=='number') return;
+ state=s;stateAt=Date.now();transportUp=true;refresh();
+ if(s.logged&&s.logged!==lastLogged){lastLogged=s.logged;if(historyTimer)clearTimeout(historyTimer);historyTimer=setTimeout(()=>{if(!historyRequestPending)loadHistory()},1600)}
+}
+function acceptAck(text){busy=false;message(text.startsWith('OK')?'فرمان در حافظه PLC تأیید شد؛ در انتظار وضعیت Q':text,text.startsWith('OK')?'ok':'error');refresh()}
+function send(cmd){if(busy||!state||!transportUp||Date.now()-stateAt>=8500||state.vok!==1)return;busy=true;refresh();message('در حال ارسال فرمان...');sendCommand(cmd);setTimeout(()=>{if(busy){busy=false;message('تأیید فرمان دریافت نشد؛ وضعیت را بررسی کنید','error');refresh()}},6500)}
+$('r1on').onclick=()=>send('R1=1');$('r1off').onclick=()=>send('R1=0');$('r2on').onclick=()=>send('R2=1');$('r2off').onclick=()=>send('R2=0');
+$('spSet').onclick=()=>{let x=$('spInput').value.trim(),v=Number(x);if(!x||!Number.isFinite(v)||v< -3276.8||v>3276.7){message('دمای معتبر وارد کنید','error');return}send('SP='+Math.round(v*10))};
+document.querySelectorAll('[data-hours]').forEach(b=>b.onclick=()=>{range=Number(b.dataset.hours);document.querySelectorAll('[data-hours]').forEach(x=>x.classList.toggle('active',x===b));loadHistory()});
+function historyStart(){document.querySelectorAll('[data-hours]').forEach(x=>x.disabled=true);history=[];historyRequestPending=true;historyRequestAt=Date.now();$('historyStatus').textContent='در حال دریافت تاریخچه...';draw()}
+function historyFinish(){document.querySelectorAll('[data-hours]').forEach(x=>x.disabled=false);historyRequestPending=false;history.sort((a,b)=>a[0]-b[0]);history=history.filter((a,i)=>!i||a[0]!==history[i-1][0]);$('historyStatus').textContent=history.length?'ثبت هر ۴ دقیقه • '+history.length+' نمونه • ساعت محلی دستگاه':'هنوز نمونه‌ای برای این بازه ثبت نشده است.';draw();}
+function historyFail(){document.querySelectorAll('[data-hours]').forEach(x=>x.disabled=false);historyRequestPending=false;$('historyStatus').textContent='دریافت تاریخچه ممکن نشد؛ دوباره بازه را انتخاب کنید.';draw()}
+function parseRows(text){for(const line of text.split('\n')){let m=line.trim().match(/^(\d+),(-?\d+)$/);if(m)history.push([Number(m[1]),Number(m[2])/10]);}}
+function draw(){
+ const canvas=$('chart'),rect=canvas.getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1);if(!rect.width)return;
+ canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+ const w=rect.width,h=rect.height,p={l:44,r:10,t:14,b:28},cw=w-p.l-p.r,ch=h-p.t-p.b;
+ const data=history.filter(v=>Number.isFinite(v[1]));let low=data.length?Math.min(...data.map(x=>x[1])):0,high=data.length?Math.max(...data.map(x=>x[1])):1;
+ $('min').textContent=data.length?low.toFixed(1)+'°C':'—';$('max').textContent=data.length?high.toFixed(1)+'°C':'—';$('last').textContent=data.length?data[data.length-1][1].toFixed(1)+'°C':'—';
+ let pad=Math.max((high-low)*.12,.5);low-=pad;high+=pad;ctx.font='10px Arial';ctx.textBaseline='middle';ctx.fillStyle='#849bab';ctx.strokeStyle='#314451';ctx.lineWidth=1;
+ for(let i=0;i<5;i++){let y=p.t+ch*i/4;ctx.beginPath();ctx.moveTo(p.l,y);ctx.lineTo(w-p.r,y);ctx.stroke();ctx.fillText((high-(high-low)*i/4).toFixed(1),5,y)}
+ const end=Math.floor(Date.now()/1000),start=end-range*3600,x=t=>p.l+(t-start)/(end-start)*cw,y=v=>p.t+(high-v)/(high-low)*ch;
+ if(data.length){ctx.save();ctx.beginPath();ctx.rect(p.l,p.t,cw,ch);ctx.clip();ctx.beginPath();ctx.strokeStyle='#4ac8e8';ctx.lineWidth=2;let prev=null;for(const [t,v]of data){if(prev===null||t-prev>600)ctx.moveTo(x(t),y(v));else ctx.lineTo(x(t),y(v));prev=t}ctx.stroke();if(data.length===1){ctx.beginPath();ctx.arc(x(data[0][0]),y(data[0][1]),3,0,2*Math.PI);ctx.fillStyle='#4ac8e8';ctx.fill()}ctx.restore()}
+ else{ctx.fillStyle='#849bab';ctx.textAlign='center';ctx.fillText('No data',p.l+cw/2,p.t+ch/2)}
+ ctx.fillStyle='#849bab';ctx.textAlign='center';
+ for(let i=0;i<=4;i++){const t=new Date((start+(end-start)*i/4)*1000),label=range<=24?t.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'}):t.toLocaleDateString('fa-IR',{month:'numeric',day:'numeric'});ctx.fillText(label,p.l+cw*i/4,h-11)}
+}
+window.addEventListener('resize',draw);setInterval(()=>{refresh();if(historyRequestPending&&Date.now()-historyRequestAt>30000)historyFail()},1000);
+startTransport();draw();
+</script></body></html>
